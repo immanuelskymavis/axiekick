@@ -58,6 +58,10 @@ const DEFS = {
         say: 'OVERHEAD PRESS!' }),
       tatsu: mv({ st: 6, ac: 30, rc: 16, dmg: 24, hs: 18, multi: 8, dash: 4.2, rise: 5, kd: 'last', both: true, special: true,
         box: [0, 70, 98, 70], name: 'BARBELL CYCLONE', say: 'BARBELL CYCLONE!', sfx: 'hitM', lvl: 2 }),
+      // SPECIAL in the air: an air Barbell Cyclone. Hangs in the air while it spins, ends on landing.
+      atatsu: mv({ st: 4, ac: 24, rc: 8, dmg: 20, hs: 16, multi: 7, dash: 4.4, hover: 0.12, airMove: true, high: true,
+        kd: 'last', both: true, special: true, anim: 'tatsu',
+        box: [0, 50, 98, 80], name: 'AIR CYCLONE', say: 'BARBELL CYCLONE!', sfx: 'hitM', lvl: 2 }),
       fb: mv({ st: 12, ac: 1, rc: 26, special: true, name: 'PLATE TOSS', sfx: 'fb',
         proj: { spr: 'plate', vx: 8.2, y: 112, w: 44, h: 66, dmg: 66, hs: 20, bs: 14, spin: 0.35 } }),
       dp: mv({ st: 3, ac: 14, rc: 26, dmg: 112, hs: 30, kd: true, special: true, rise: 16, dash: 3.6, inv: [0, 9],
@@ -164,7 +168,7 @@ function newMatch(p1, p2, opts = {}) {
     proj: [], ev: [], rng: makeRng(opts.seed || 1), round: 1, frame: 0,
     timer: ROUND_TIME * TICK, phase: 'intro', pt: 0, freeze: 0, slow: 0, flash: null, cine: null,
     bonus: !!DEFS[p2].dummy, winner: -1, roundWinner: -1, camX: WORLD / 2 - W / 2, shake: 0,
-    winsNeeded: DEFS[p2].dummy ? 1 : 2, timeLimit: DEFS[p2].dummy ? 30 : ROUND_TIME,
+    winsNeeded: DEFS[p2].dummy ? 1 : (opts.winsNeeded || 2), timeLimit: DEFS[p2].dummy ? 30 : ROUND_TIME,
     aiLevel: opts.aiLevel || {},
     hurt: opts.hurt || 1,          // EASY/HARD: multiplier on damage P1 takes
   };
@@ -231,6 +235,7 @@ function control(m, p, foe, inp) {
   // input buffers: a press stays live for 8 frames
   for (const k of ['a', 's', 'x', 't']) p.buf[k] = inp[k] ? 8 : Math.max(0, p.buf[k] - 1);
   p.blockHold = !!back && !p.def.dummy;
+  if (p.st !== 'air' && p.st !== 'move') p.airSp = false;
   if (p.def.dummy) { p.st = p.st === 'hit' ? 'hit' : 'idle'; return; }
 
   if (p.st === 'move') {
@@ -248,6 +253,12 @@ function control(m, p, foe, inp) {
     return;
   }
   if (p.st === 'air') {
+    // SPECIAL in the air: air tatsu, once per jump
+    if (p.buf.s && !p.airSp && p.def.moves.atatsu) {
+      p.buf.s = 0; p.airSp = true; p.mvT = 0;
+      const vy = p.vy;
+      startMove(m, p, 'atatsu'); p.vy = Math.max(1.5, Math.min(vy, 3)); return;
+    }
     if (p.buf.a && !p.mv) { p.buf.a = 0; p.mv = p.def.moves.jkick; p.mvName = 'jkick'; p.mvT = 0; p.connected = false;
       p.hitCount = 0; emit(m, { type: 'sfx', name: 'whiff' }); }
     return;
@@ -305,9 +316,12 @@ function advance(m, p, foe) {
       if (v.inv && p.t >= v.inv[0] && p.t <= v.inv[1]) p.inv = 2;
       if (v.rise && p.t === v.st) { p.vy = v.rise; p.y = 0.1; }
       if (p.y > 0 || p.vy > 0) {
-        p.vy -= GRAV; p.y += p.vy;
+        p.vy -= GRAV * (v.hover && p.t < v.st + v.ac ? v.hover : 1); p.y += p.vy;
         p.x += (v.dash || 0) * p.face * (p.t < v.st + v.ac ? 1 : 0.3);
-        if (p.y <= 0) { p.y = 0; p.vy = 0; }
+        if (p.y <= 0) {
+          p.y = 0; p.vy = 0;
+          if (v.airMove) { p.st = 'land'; p.t = 0; p.mv = null; p.vx = 0; emit(m, { type: 'land', who: p.idx }); break; }
+        }
       } else if (v.dash && p.t >= v.st && p.t < v.st + v.ac) {
         p.x += v.dash * p.face;
       }
@@ -552,7 +566,7 @@ function animOf(p) {
     case 'prejump': return 'crouch';
     case 'land': return 'crouch';
     case 'air': return p.mv ? 'jkick' : 'jump';
-    case 'move': return p.mvName;
+    case 'move': return (p.mv && p.mv.anim) || p.mvName;
     case 'hit': return 'hit';
     case 'block': return p.crouch ? 'cblock' : 'block';
     case 'kd': return p.y > 0 ? 'fall' : 'down';

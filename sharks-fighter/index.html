@@ -98,6 +98,10 @@ const DEFS = {
         say: 'OVERHEAD PRESS!' }),
       tatsu: mv({ st: 6, ac: 30, rc: 16, dmg: 24, hs: 18, multi: 8, dash: 4.2, rise: 5, kd: 'last', both: true, special: true,
         box: [0, 70, 98, 70], name: 'BARBELL CYCLONE', say: 'BARBELL CYCLONE!', sfx: 'hitM', lvl: 2 }),
+      // SPECIAL in the air: an air Barbell Cyclone. Hangs in the air while it spins, ends on landing.
+      atatsu: mv({ st: 4, ac: 24, rc: 8, dmg: 20, hs: 16, multi: 7, dash: 4.4, hover: 0.12, airMove: true, high: true,
+        kd: 'last', both: true, special: true, anim: 'tatsu',
+        box: [0, 50, 98, 80], name: 'AIR CYCLONE', say: 'BARBELL CYCLONE!', sfx: 'hitM', lvl: 2 }),
       fb: mv({ st: 12, ac: 1, rc: 26, special: true, name: 'PLATE TOSS', sfx: 'fb',
         proj: { spr: 'plate', vx: 8.2, y: 112, w: 44, h: 66, dmg: 66, hs: 20, bs: 14, spin: 0.35 } }),
       dp: mv({ st: 3, ac: 14, rc: 26, dmg: 112, hs: 30, kd: true, special: true, rise: 16, dash: 3.6, inv: [0, 9],
@@ -204,7 +208,7 @@ function newMatch(p1, p2, opts = {}) {
     proj: [], ev: [], rng: makeRng(opts.seed || 1), round: 1, frame: 0,
     timer: ROUND_TIME * TICK, phase: 'intro', pt: 0, freeze: 0, slow: 0, flash: null, cine: null,
     bonus: !!DEFS[p2].dummy, winner: -1, roundWinner: -1, camX: WORLD / 2 - W / 2, shake: 0,
-    winsNeeded: DEFS[p2].dummy ? 1 : 2, timeLimit: DEFS[p2].dummy ? 30 : ROUND_TIME,
+    winsNeeded: DEFS[p2].dummy ? 1 : (opts.winsNeeded || 2), timeLimit: DEFS[p2].dummy ? 30 : ROUND_TIME,
     aiLevel: opts.aiLevel || {},
     hurt: opts.hurt || 1,          // EASY/HARD: multiplier on damage P1 takes
   };
@@ -271,6 +275,7 @@ function control(m, p, foe, inp) {
   // input buffers: a press stays live for 8 frames
   for (const k of ['a', 's', 'x', 't']) p.buf[k] = inp[k] ? 8 : Math.max(0, p.buf[k] - 1);
   p.blockHold = !!back && !p.def.dummy;
+  if (p.st !== 'air' && p.st !== 'move') p.airSp = false;
   if (p.def.dummy) { p.st = p.st === 'hit' ? 'hit' : 'idle'; return; }
 
   if (p.st === 'move') {
@@ -288,6 +293,12 @@ function control(m, p, foe, inp) {
     return;
   }
   if (p.st === 'air') {
+    // SPECIAL in the air: air tatsu, once per jump
+    if (p.buf.s && !p.airSp && p.def.moves.atatsu) {
+      p.buf.s = 0; p.airSp = true; p.mvT = 0;
+      const vy = p.vy;
+      startMove(m, p, 'atatsu'); p.vy = Math.max(1.5, Math.min(vy, 3)); return;
+    }
     if (p.buf.a && !p.mv) { p.buf.a = 0; p.mv = p.def.moves.jkick; p.mvName = 'jkick'; p.mvT = 0; p.connected = false;
       p.hitCount = 0; emit(m, { type: 'sfx', name: 'whiff' }); }
     return;
@@ -345,9 +356,12 @@ function advance(m, p, foe) {
       if (v.inv && p.t >= v.inv[0] && p.t <= v.inv[1]) p.inv = 2;
       if (v.rise && p.t === v.st) { p.vy = v.rise; p.y = 0.1; }
       if (p.y > 0 || p.vy > 0) {
-        p.vy -= GRAV; p.y += p.vy;
+        p.vy -= GRAV * (v.hover && p.t < v.st + v.ac ? v.hover : 1); p.y += p.vy;
         p.x += (v.dash || 0) * p.face * (p.t < v.st + v.ac ? 1 : 0.3);
-        if (p.y <= 0) { p.y = 0; p.vy = 0; }
+        if (p.y <= 0) {
+          p.y = 0; p.vy = 0;
+          if (v.airMove) { p.st = 'land'; p.t = 0; p.mv = null; p.vx = 0; emit(m, { type: 'land', who: p.idx }); break; }
+        }
       } else if (v.dash && p.t >= v.st && p.t < v.st + v.ac) {
         p.x += v.dash * p.face;
       }
@@ -592,7 +606,7 @@ function animOf(p) {
     case 'prejump': return 'crouch';
     case 'land': return 'crouch';
     case 'air': return p.mv ? 'jkick' : 'jump';
-    case 'move': return p.mvName;
+    case 'move': return (p.mv && p.mv.anim) || p.mvName;
     case 'hit': return 'hit';
     case 'block': return p.crouch ? 'cblock' : 'block';
     case 'kd': return p.y > 0 ? 'fall' : 'down';
@@ -2122,7 +2136,7 @@ function wrapLeft(text, x, y, maxW, size, color) {
 function startFight() {
   const L = LADDER[G.stage];
   const D = DIFF[G.diff || 'easy'], lvl = D.lvl[G.stage];
-  G.match = SIM.newMatch('lightweight', L.id, { seed: (Date.now() & 0xffff) + G.stage, hurt: D.hurt });
+  G.match = SIM.newMatch('lightweight', L.id, { seed: (Date.now() & 0xffff) + G.stage, hurt: D.hurt, winsNeeded: D.wins });
   G.ms = { rounds: [], sick: 0 }; G.lastP1 = null;
   G.lvl = lvl;
   G.banner = null; parts = [];
@@ -2416,10 +2430,11 @@ function drawFight(m, gt) {
 
 // ============================================================ run: difficulty, stats, achievements
 const DIFF = {
-  easy: { name: 'EASY', sub: 'LIGHT LAGER', lvl: [0.5, 0.58, 0.66, 0.7, 0.78], hurt: 0.7, mult: 1, col: '#2a9a3a',
-    desc: ['The CPU takes it easy.', 'You take 30% less damage.', 'Good for your first Beermas.'] },
-  hard: { name: 'HARD', sub: 'TRIPLE IPA', lvl: [0.95, 1.05, 1.15, 1.2, 1.35], hurt: 1.2, mult: 2, col: '#c41a1a',
-    desc: ['The CPU blocks, anti-airs, punishes.', 'You take 20% more damage.', 'DOUBLE SCORE.'] },
+  easy: { name: 'EASY', sub: 'LIGHT LAGER', lvl: [0.5, 0.58, 0.66, 0.7, 0.78], hurt: 0.7, mult: 1, wins: 1, col: '#2a9a3a',
+    desc: ['The CPU takes it easy. One round per fight.', 'You take 30% less damage.', 'Good for your first Beermas.'] },
+  // HARD: the CPU level is doubled (twice as fast to react, blocks and anti-airs twice as often)
+  hard: { name: 'HARD', sub: 'TRIPLE IPA', lvl: [1.9, 2.1, 2.3, 2.4, 2.7], hurt: 1.5, mult: 2, wins: 2, col: '#c41a1a',
+    desc: ['The CPU blocks, anti-airs, punishes.', 'You take 50% more damage.', 'DOUBLE SCORE.'] },
 };
 const addScore = n => { G.score += Math.round(n * DIFF[G.diff || 'easy'].mult); };
 const ACH = [
@@ -2668,15 +2683,15 @@ function drawCrawl(gt) {
 // ============================================================ character select
 // The other fourteen champions of the Fellowship of the Wings. Rename them to the real ones!
 const ROSTER = [
-  { name: 'TRIPLE HAZE', short: ['TRIPLE', 'HAZE'], abv: '10.5%', style: 'TRIPLE IPA', col: ['#f6a623', '#fff2c4', '#5a2a00'], line: 'Looks like orange juice. Hits like a Zamboni.' },
-  { name: 'BARREL BEAST', short: ['BARREL', 'BEAST'], abv: '13%', style: 'BOURBON BARREL STOUT', col: ['#1b1210', '#c79a4a', '#f3d9a0'], line: 'Aged two years in a barrel. Still angry about it.' },
-  { name: 'FROSTBITE', short: ['FROST', 'BITE'], abv: '9%', style: 'ICE BOCK', col: ['#bfe6ff', '#2b6ea8', '#0b2a4a'], line: 'Too cool to fight. Literally frozen to the shelf.' },
-  { name: 'THIRD PERIOD COLLAPSE', short: ['3RD PER.', 'COLLAPSE'], abv: '6.2%', style: 'MAPLE PORTER', col: ['#00205b', '#ffffff', '#00205b'], line: 'Up 3-1 with five minutes left. You know how this ends.' },
-  { name: 'PINEAPPLE CURRY GOSE', short: ['PINEAPPLE', 'CURRY'], abv: '4.8%', style: 'GOSE', col: ['#ffd23a', '#d9531e', '#3a1a00'], line: 'Pairs with wings. Allegedly. The Wing disagrees.' },
-  { name: 'NEON SOUR', short: ['NEON', 'SOUR'], abv: '6.6%', style: 'KETTLE SOUR', col: ['#ff3fb4', '#29ffd2', '#1a002a'], line: 'Wears sunglasses indoors. At night. In December.' },
-  { name: 'HAT TRICK', short: ['HAT', 'TRICK'], abv: '8%', style: 'BELGIAN TRIPEL', col: ['#7a1020', '#f0c23a', '#fff'], line: 'Three goals, three glasses, three-day hangover.' },
+  { name: 'QUICK ONE LAGER', short: ['QUICK', 'ONE'], abv: '4.5%', style: 'LAGER', col: ['#f2c230', '#ffffff', '#2a1a00'], line: 'Just the one, he said. Four hours ago.' },
+  { name: 'LEFT FIELD TRIPLE CROWN LAGER', short: ['TRIPLE', 'CROWN'], abv: '4.8%', style: 'LAGER', col: ['#0e3b6e', '#f0d080', '#0e3b6e'], line: 'Bats leadoff. Steals second. Never buys a round.' },
+  { name: 'CRAZY UNCLE HARD ROOT BEER', short: ['CRAZY', 'UNCLE'], abv: '5%', style: 'HARD ROOT BEER', col: ['#5a2410', '#f6e0b0', '#1a0800'], line: 'Shows up to every family party. Leaves with the TV.' },
+  { name: 'DONNYBROOK EASY IPA', short: ['DONNY', 'BROOK'], abv: '4.5%', style: 'EASY IPA', col: ['#2e7d32', '#ffe08a', '#0a2a0a'], line: 'Easy drinking. Not an easy fight.' },
+  { name: 'KOSTRITZER SCHWARZBIER', short: ['KOSTRITZER', 'SCHWARZ'], abv: '4.8%', style: 'SCHWARZBIER', col: ['#111111', '#d4af37', '#111111'], line: 'Black as night. German as a tax form.' },
+  { name: 'SERPENT TEARS OATMEAL STOUT', short: ['SERPENT', 'TEARS'], abv: '5.5%', style: 'OATMEAL STOUT', col: ['#1b2a1b', '#7ad07a', '#0a1a0a'], line: 'Cold-blooded. Smooth. Cries when you pour it too fast.' },
+  { name: 'ROMAN CANDLE IPA', short: ['ROMAN', 'CANDLE'], abv: '6.5%', style: 'IPA', col: ['#c4241a', '#ffd23a', '#2a0000'], line: 'Lit at both ends. Do not hold it in your hand.' },
   null,   // ← Lightweight sits in the middle
-  { name: 'FANTASY DRAFT', short: ['FANTASY', 'DRAFT'], abv: '7.7%', style: 'WEST COAST IPA', col: ['#2a7a2a', '#e8f0e0', '#0a2a0a'], line: 'Picked first overall. Injured in warmups.' },
+  { name: 'OCTOPUS WANTS TO FIGHT IPA', short: ['OCTOPUS', 'WANTS FIGHT'], abv: '6.2%', style: 'IPA', col: ['#5a2a7a', '#ff8a3a', '#2a0a3a'], line: 'Eight arms. Eight fists. Already wants to fight.' },
   { name: 'HOUSE DRAUGHT', short: ['HOUSE', 'DRAUGHT'], abv: '5%?', style: 'STRAIGHT FROM THE SHARKS TAPS', col: ['#8a8a3a', '#5a3a12', '#e8f0a0'], line: 'Poured from the Sharks lines. Cloudy. Warm. Do NOT.' },
   { name: 'COLD SNAP', short: ['COLD', 'SNAP'], abv: '5.5%', style: 'COLD IPA', col: ['#e8f4ff', '#3a8ad9', '#0a2440'], line: 'Cool. Crisp. Has a podcast about being cool.' },
   { name: 'DEAD GOALIE', short: ['DEAD', 'GOALIE'], abv: '9.9%', style: 'DOUBLE IPA', col: ['#3a3a3a', '#e33', '#fff'], line: 'Let in seven goals. Still thinks he\'s the starter.' },
@@ -2769,7 +2784,7 @@ function drawSelect(gt) {
     if (G.selDone && gt % 10 < 6) sfText('SELECTED!', 216, 140, 44, '#ffffff', '#2ad0ff');
   } else {
     drawBeerCan(b, 216, 340, 220, false, gt);
-    outlineText(b.name, 216, 372, b.name.length > 16 ? 22 : 30, '#fff');
+    outlineText(b.name, 216, 372, b.name.length > 24 ? 17 : b.name.length > 16 ? 22 : 30, '#fff');
     outlineText(`${b.style} · ${b.abv}`, 216, 402, 15, '#ffd000');
     wrap(b.line, 216, 432, 350, 15, '#ccc');
     ctx.save(); ctx.translate(216, 210); ctx.rotate(-0.22);
@@ -3171,6 +3186,7 @@ function drawPause() {
     ['SPECIAL', 'PLATE TOSS — a 45 lb fireball'],
     ['UP + SPECIAL', 'SHORYUKEN: flaming uppercut (anti-air, invincible start)'],
     ['DOWN + SPECIAL', 'BARBELL CYCLONE spinning tatsu'],
+    ['SPECIAL (IN THE AIR)', 'AIR CYCLONE: a tatsu in mid-air, once per jump'],
     ['THROW (close-ish)', 'OVERHEAD PRESS: long reach, beats blocking'],
     ['SUPER (when the meter is full)', 'LIGHT WEIGHT BABY!'],
     ['', 'Specials cancel out of any normal that hits.'],

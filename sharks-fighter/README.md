@@ -26,6 +26,7 @@ Every match opens with Lightweight shaking inside his own can until the tab pops
 | SPECIAL | K | Plate Toss: a 45 lb fireball |
 | up + SPECIAL | W+K | SHORYUKEN: flaming uppercut, invincible start, anti-air |
 | down + SPECIAL | S+K | Barbell Cyclone: a travelling, multi-hit spin kick (tatsu) |
+| SPECIAL in the air | K while jumping | Air Cyclone: the tatsu in mid-air, once per jump |
 | THROW | H | OVERHEAD PRESS: long reach, grabs blockers, two reps overhead, then over the shoulder |
 | SUPER (glows when the meter is full) | L | LIGHT WEIGHT BABY! |
 | II (bottom centre) | P / Esc | Pause, move list, quit |
@@ -34,9 +35,9 @@ Every match opens with Lightweight shaking inside his own can until the tab pops
 
 ## Run summary and achievements
 
-When you lose a match, or after the credits, you get a summary: score, high score (saved on that phone), stats, and 25 achievements, the ones you earned listed first. It tells players to screenshot it for the group chat. Continuing resets the score, arcade-style. HARD doubles every score.
+When you lose a match, or after the credits, you get a summary: score, high score (saved on that phone), stats, and 25 achievements, the ones you earned listed first. It tells players to screenshot it for the group chat. Continuing resets the score, arcade-style. EASY fights are one round each; HARD fights are best of three, the CPU's level is doubled, you take 50% more damage, and every score is doubled.
 
-The 14 locked beers on the character select are made up. Rename them to the Fellowship's real entries in `ROSTER` in `src/game.js`. The intro scenes and narration are `INTRO` in the same file.
+The first 8 locked beers on the character select are the Fellowship's real entries; the other 6 are made up. Rename those to the Fellowship's real entries in `ROSTER` in `src/game.js`. The intro scenes and narration are `INTRO` in the same file.
 
 ## Building
 

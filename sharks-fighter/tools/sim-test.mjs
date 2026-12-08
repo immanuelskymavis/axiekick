@@ -117,6 +117,28 @@ for (const foe of ['zangief', 'chicken', 'sharks', 'boneshaker', 'akuma']) {
   ok(m3.p[0].st !== 'throwing', 'the can cannot be thrown');
 }
 
+// 7c. SPECIAL in the air: air tatsu, once per jump, ends on landing
+{
+  const m = S.newMatch('lightweight', 'zangief'); toFight(m); close(m, 220);
+  S.step(m, { ...NO, u: 1, r: 1 }, NO); run(m, 8);
+  ok(m.p[0].st === 'air', 'jumped');
+  const x0 = m.p[0].x;
+  S.step(m, { ...NO, s: 1 }, NO);
+  ok(m.p[0].st === 'move' && m.p[0].mv === S.DEFS.lightweight.moves.atatsu && m.p[0].anim === 'tatsu', 'SPECIAL in the air starts the air tatsu');
+  let hits = 0, peakT = 0;
+  for (let k = 0; k < 80 && m.p[0].st === 'move'; k++) { S.step(m, NO, NO); hits += m.ev.filter(e => e.type === 'hit' && e.who === 1).length; peakT = k; }
+  ok(m.p[0].x > x0 + 60 && hits >= 1, `air tatsu travels and hits (${hits} hits, ${Math.round(m.p[0].x - x0)} px)`);
+  run(m, 10);
+  ok(m.p[0].y === 0 && m.p[0].st !== 'move', `air tatsu ends on landing (${peakT} frames)`);
+}
+
+// 7d. EASY plays one round per fight
+{
+  const m = S.newMatch('lightweight', 'zangief', { winsNeeded: 1 });
+  let f = 0; while (m.phase !== 'over' && f < 60 * 60 * 3) { S.step(m, S.aiInput(m, m.p[0]), S.aiInput(m, m.p[1])); f++; }
+  ok(m.phase === 'over' && m.round === 1, `best of 1: match over after one round (round ${m.round})`);
+}
+
 // 7c. new Beermas IV moves: the crouch auto-combo, a long-reach throw, EASY/HARD damage
 {
   const m = S.newMatch('lightweight', 'zangief'); toFight(m); close(m);
