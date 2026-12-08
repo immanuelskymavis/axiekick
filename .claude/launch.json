@@ -6,6 +6,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8123"],
       "port": 8123
+    },
+    {
+      "name": "sharks-fighter",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["sharks-fighter/tools/serve.py", "8131"],
+      "port": 8131
     }
   ]
 }
