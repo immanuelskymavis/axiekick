@@ -47,6 +47,7 @@ src/shell.html    page template
 src/*.png|webp    source art (the attached images)
 tools/build_sprites.py   cut/key the art -> src/atlas.png, src/atlas.json, src/stage.jpg  (needs numpy + pillow)
 tools/build.py           inline everything -> index.html  (plain python3)
+tools/serve.py           local test server on :8131 that turns off browser caching
 tools/build_voices.mjs   record every spoken line with macOS `say` -> src/voices.json (rerun when lines change)
 tools/sim-test.mjs       headless rule checks
 ```
