@@ -1162,7 +1162,7 @@ const INTRO = [
   { k: 'hero',   text: 'Only one light lager dares to step into the ring. Four percent. Zero fear.', hit: true },
   { k: 'logo',   text: '' },
 ];
-const INTRO_CPS = 0.9, INTRO_HOLD = 110;   // characters typed per frame; frames a finished line stays up
+const INTRO_CPS = 0.9;   // characters typed per frame
 
 function drawPortrait(id, x, y, s, gt, face = 1) {
   const fake = { id, def: DEFS[id], face, t: 0, anim: 'idle', mv: null, vy: 0, hp: DEFS[id].hp, st: 'idle', dents: [] };
@@ -1793,10 +1793,10 @@ function updateCrawl(ui, tap) {
   C.t++; if (C.flash) C.flash--; if (C.shake) C.shake--;
   const typed = C.t * INTRO_CPS, len = sc.text.length;
   if (sc.text && typed < len && Math.floor(typed) !== Math.floor(typed - INTRO_CPS) && sc.text[Math.floor(typed)] !== ' ' && Math.floor(typed) % 2 === 0) sfx('rattle');
-  const hold = sc.k === 'logo' ? 150 : INTRO_HOLD, ready = typed >= len;
+  const ready = typed >= len;
   const next = () => { if (++C.i >= INTRO.length) introDone(); else introEnter(C); };
+  // no auto-advance: each scene waits for a tap (the first tap finishes the typing)
   if (tap && C.t > 4) { if (!ready) C.t = Math.ceil(len / INTRO_CPS); else next(); }
-  else if (ready && C.t * INTRO_CPS - len > hold * INTRO_CPS) next();
 }
 // letterboxed panel; each scene slowly pushes in like an arcade attract loop
 function introScene(sc, t, gt) {
@@ -1906,8 +1906,8 @@ function drawCrawl(gt) {
       else line = tt;
     }
     if (line) outlineText(line, 60, y, 22, '#fff', 'left');
-    if (C.t * INTRO_CPS >= sc.text.length && gt % 40 < 26) outlineText('▼', W - 50, H - 24, 18, '#ffd000');
   }
+  if (C.t * INTRO_CPS >= sc.text.length && C.t > 20 && gt % 60 < 40) outlineText('TAP TO CONTINUE ▶', W - 130, H - 22, 16, '#ffd000');
   outlineText('SKIP ▶▶', W - 70, BAR / 2, 16, '#aaa');
 }
 

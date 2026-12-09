@@ -6,7 +6,7 @@ A Street Fighter 2-style arcade ladder for phone browsers. You play **Lightweigh
 
 It's the fourth Beermas of the Fellowship of the Wings. You pick EASY or HARD, then an arcade-style story intro plays (scenes with typed narration, a lineup of the rivals, and Lightweight's name card), then a character select (15 beers, but only Lightweight is yours), and a Sharks Club & Grill floor-plan map that he flies across between fights, SF2-style.
 
-Every match opens with Lightweight shaking inside his own can until the tab pops and he flips out onto the table. There's a story before and after every fight, plus epilogues for the whole cast at the end. Tap to advance the story, or tap SKIP ▶▶.
+Every match opens with Lightweight shaking inside his own can until the tab pops and he flips out onto the table. There's a story before and after every fight, plus epilogues for the whole cast at the end. The intro and the story wait for you: tap to advance, or tap SKIP ▶▶.
 
 ## Ladder
 
